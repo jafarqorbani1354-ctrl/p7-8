@@ -1,0 +1,259 @@
+<!--
+p7-8-APP
+Mobile-friendly single-file HTML app for a "Books, Thinking & Lifestyle" mini-app.
+Features:
+- Responsive layout optimized for mobile
+- Sample book cards (title, author, tags)
+- Add / edit / remove books (localStorage persistence)
+- Reading tracker (mark read / add notes)
+- Simple search & filter by tag
+- Export / Import JSON
+- Dark / Light theme toggle
+
+Open, preview, and edit this file in the Canvas editor. Tell me which parts to change or if you want a React / PWA / native wrapper.
+-->
+
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>پروژه p7-8 - کتاب، تفکر و سبک زندگی</title>
+  <style>
+    :root{--bg:#ffffff;--card:#f6f7fb;--text:#0b1220;--muted:#6b7280;--accent:#2563eb}
+    [data-theme='dark']{--bg:#0b1220;--card:#0f1724;--text:#e6eef8;--muted:#9aa6b2;--accent:#60a5fa}
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,'Helvetica Neue',Arial; background:var(--bg); color:var(--text); -webkit-font-smoothing:antialiased}
+    .app{max-width:900px;margin:0 auto;padding:14px}
+    header{display:flex;gap:10px;align-items:center;justify-content:space-between}
+    h1{font-size:18px;margin:0}
+    .controls{display:flex;gap:8px;align-items:center}
+    .btn{background:var(--accent);color:white;border:none;padding:8px 12px;border-radius:10px;font-weight:600;box-shadow:0 2px 6px rgba(2,6,23,.12)}
+    .btn-ghost{background:transparent;color:var(--text);border:1px solid rgba(0,0,0,.06);padding:6px 10px}
+    .search{flex:1;display:flex}
+    input[type=text],textarea,select{padding:10px;border-radius:10px;border:1px solid rgba(0,0,0,.06);background:transparent;color:var(--text);outline:none}
+    .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;margin-top:12px}
+    .card{background:var(--card);padding:12px;border-radius:12px;display:flex;flex-direction:column;gap:8px}
+    .meta{display:flex;justify-content:space-between;align-items:center}
+    .tags{display:flex;gap:6px;flex-wrap:wrap}
+    .tag{padding:4px 8px;border-radius:999px;font-size:12px;background:rgba(0,0,0,.06)}
+    .muted{color:var(--muted);font-size:13px}
+    .small{font-size:13px}
+    .form{margin-top:12px;background:var(--card);padding:12px;border-radius:12px}
+    footer{margin-top:18px;font-size:13px;color:var(--muted);text-align:center}
+    @media (max-width:520px){h1{font-size:16px}.grid{grid-template-columns:repeat(1,1fr)}}
+  </style>
+</head>
+<body>
+  <div class="app" id="app" data-theme="light">
+    <header>
+      <div>
+        <h1>کتاب · تفکر · سبک زندگی</h1>
+        <div class="muted small">اپ موبایل‌پسند برای مدیریت کتاب‌ها و یادداشت‌های فکری</div>
+      </div>
+      <div class="controls">
+        <button id="themeToggle" class="btn-ghost" title="تغییر تم">تم</button>
+        <button id="exportBtn" class="btn-ghost">خروجی</button>
+        <button id="importBtn" class="btn btn">بارگذاری</button>
+      </div>
+    </header>
+
+    <section style="margin-top:12px;display:flex;gap:8px;align-items:center">
+      <input id="search" type="text" placeholder="جستجو عنوان، نویسنده یا تگ..." />
+      <select id="filterTag">
+        <option value="">همه تگ‌ها</option>
+      </select>
+    </section>
+
+    <main>
+      <div id="list" class="grid" aria-live="polite"></div>
+
+      <div class="form" aria-label="فرم اضافه کردن کتاب">
+        <div style="display:flex;gap:8px;flex-direction:column">
+          <input id="title" type="text" placeholder="عنوان کتاب" />
+          <input id="author" type="text" placeholder="نویسنده" />
+          <input id="tags" type="text" placeholder="تگ‌ها (با کاما جدا کن) - مثلاً: تفکر،سبک‌زندگی" />
+          <textarea id="notes" rows="3" placeholder="یادداشت کوتاه دربارهٔ کتاب / برداشت‌ها"></textarea>
+          <div style="display:flex;gap:8px;justify-content:space-between">
+            <label style="display:flex;gap:8px;align-items:center"><input id="read" type="checkbox"/> خوانده‌شده</label>
+            <div>
+              <button id="addBtn" class="btn">افزودن</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <footer>پروژه p7-8 · آماده برای توسعه بیشتر — بگو چه ویژگی بعدی می‌خوای</footer>
+  </div>
+
+  <input id="fileInput" type="file" accept="application/json" style="display:none" />
+
+  <script>
+    // Sample storage + UI logic
+    const LS_KEY = 'p7-8-books-v1'
+    const app = document.getElementById('app')
+    const listEl = document.getElementById('list')
+    const search = document.getElementById('search')
+    const filterTag = document.getElementById('filterTag')
+    const fileInput = document.getElementById('fileInput')
+
+    function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7)}
+
+    const sample = [
+      {id:uid(),title:'تفکر سریع و کند',author:'دنیل کانمن',tags:['تفکر','روان‌شناسی'],notes:'برداشت‌های اصلی دربارهٔ دو سیستم فکری',read:true},
+      {id:uid(),title:'عادات اتمی',author:'جیمز کلیر',tags:['عادت','سبک‌زندگی'],notes:'راهکارهای پیوسته برای تغییرات کوچک',read:false},
+    ]
+
+    function load(){
+      const raw = localStorage.getItem(LS_KEY)
+      if(!raw) return sample.slice()
+      try{return JSON.parse(raw)}catch(e){return sample.slice()}
+    }
+
+    function save(arr){localStorage.setItem(LS_KEY,JSON.stringify(arr))}
+
+    let books = load()
+
+    function allTags(arr){const s=new Set();arr.forEach(b=>b.tags.forEach(t=>s.add(t)));return Array.from(s)}
+
+    function render(){
+      listEl.innerHTML=''
+      const q = search.value.trim().toLowerCase()
+      const tagFilter = filterTag.value
+      const visible = books.filter(b=>{
+        const inQ = !q || [b.title,b.author,b.tags.join(' ')].join(' ').toLowerCase().includes(q)
+        const inTag = !tagFilter || b.tags.includes(tagFilter)
+        return inQ && inTag
+      })
+      visible.forEach(b=>{
+        const card = document.createElement('article')
+        card.className='card'
+        card.innerHTML = `
+          <div class="meta">
+            <div>
+              <div style="font-weight:700">${escapeHtml(b.title)}</div>
+              <div class="muted small">${escapeHtml(b.author)}</div>
+            </div>
+            <div style="text-align:left">
+              <label class="small"><input type="checkbox" data-id="${b.id}" class="markRead" ${b.read? 'checked':''}/> خوانده</label>
+            </div>
+          </div>
+          <div class="tags">${b.tags.map(t=>`<span class="tag">${escapeHtml(t)}</span>`).join('')}</div>
+          <div class="muted small">${escapeHtml(b.notes || '')}</div>
+          <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:6px">
+            <button class="btn-ghost" data-action="edit" data-id="${b.id}">ویرایش</button>
+            <button class="btn-ghost" data-action="delete" data-id="${b.id}">حذف</button>
+          </div>
+        `
+        listEl.appendChild(card)
+      })
+
+      populateTagFilter()
+    }
+
+    function populateTagFilter(){
+      const tags = allTags(books)
+      const existing = Array.from(filterTag.options).map(o=>o.value)
+      filterTag.innerHTML = '<option value="">همه تگ‌ها</option>' + tags.map(t=>`<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`).join('')
+      // preserve selected if possible
+    }
+
+    function escapeHtml(s){return String(s).replace(/[&<>\"]/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[ch]||ch))}
+
+    // events
+    document.getElementById('addBtn').addEventListener('click',()=>{
+      const title = document.getElementById('title').value.trim()
+      if(!title) return alert('عنوان لازم است')
+      const author = document.getElementById('author').value.trim()
+      const tags = document.getElementById('tags').value.split(',').map(s=>s.trim()).filter(Boolean)
+      const notes = document.getElementById('notes').value.trim()
+      const read = document.getElementById('read').checked
+      const book = {id:uid(),title,author,tags,notes,read}
+      books.unshift(book)
+      save(books)
+      clearForm()
+      render()
+    })
+
+    listEl.addEventListener('click',e=>{
+      const btn = e.target.closest('button')
+      if(!btn) return
+      const id = btn.dataset.id
+      const action = btn.dataset.action
+      if(action==='delete'){
+        books = books.filter(b=>b.id!==id)
+        save(books)
+        render()
+      } else if(action==='edit'){
+        const b = books.find(x=>x.id===id)
+        if(!b) return
+        document.getElementById('title').value = b.title
+        document.getElementById('author').value = b.author
+        document.getElementById('tags').value = b.tags.join(',')
+        document.getElementById('notes').value = b.notes
+        document.getElementById('read').checked = b.read
+        // delete original so that saving will add an updated one
+        books = books.filter(x=>x.id!==id)
+        save(books)
+        render()
+      }
+    })
+
+    listEl.addEventListener('change',e=>{
+      if(e.target.classList.contains('markRead')){
+        const id = e.target.dataset.id
+        const b = books.find(x=>x.id===id)
+        if(b) b.read = e.target.checked
+        save(books)
+        render()
+      }
+    })
+
+    search.addEventListener('input',()=>render())
+    filterTag.addEventListener('change',()=>render())
+
+    // theme
+    const themeToggle = document.getElementById('themeToggle')
+    themeToggle.addEventListener('click',()=>{
+      const el = app
+      const t = el.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'
+      el.setAttribute('data-theme', t)
+      localStorage.setItem('p7-8-theme', t)
+    })
+    // persist theme
+    const savedTheme = localStorage.getItem('p7-8-theme')
+    if(savedTheme) app.setAttribute('data-theme', savedTheme)
+
+    // export / import
+    document.getElementById('exportBtn').addEventListener('click', ()=>{
+      const blob = new Blob([JSON.stringify(books,null,2)],{type:'application/json'})
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url; a.download = 'p7-8-books.json'
+      document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url)
+    })
+    document.getElementById('importBtn').addEventListener('click', ()=>fileInput.click())
+    fileInput.addEventListener('change', async (ev)=>{
+      const f = ev.target.files && ev.target.files[0]
+      if(!f) return
+      const txt = await f.text()
+      try{
+        const parsed = JSON.parse(txt)
+        if(!Array.isArray(parsed)) throw new Error('invalid')
+        books = parsed
+        save(books)
+        render()
+        alert('بارگذاری با موفقیت انجام شد')
+      }catch(e){alert('فایل نامعتبر است')}
+      fileInput.value=''
+    })
+
+    function clearForm(){document.getElementById('title').value='';document.getElementById('author').value='';document.getElementById('tags').value='';document.getElementById('notes').value='';document.getElementById('read').checked=false}
+
+    // initialize
+    render()
+  </script>
+</body>
+</html>
